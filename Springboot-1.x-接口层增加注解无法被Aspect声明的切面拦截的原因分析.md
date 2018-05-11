@@ -73,7 +73,23 @@ this.advisedBeans.put(cacheKey, Boolean.FALSE);return bean;}
 
 调试发现，Spring Boot 1.X中specificInterceptors返回为空，而Spring Boot 2.X中则不是空，那么这里就是问题的核心点了，查看源码：
 
-protected Object[] getAdvicesAndAdvisorsForBean(Class<?> beanClass, String beanName, TargetSource targetSource) {List<Advisor> advisors = findEligibleAdvisors(beanClass, beanName);if (advisors.isEmpty()) { // 如果是空，则不代理return DO_NOT_PROXY;}return advisors.toArray();}protected List<Advisor> findEligibleAdvisors(Class<?> beanClass, String beanName) { // 找到当前BeanFactory中的AdvisorList<Advisor> candidateAdvisors = findCandidateAdvisors();// 遍历Advisor，根据Advisor中的PointCut判断，返回所有合适的AdvisorList<Advisor> eligibleAdvisors = findAdvisorsThatCanApply(candidateAdvisors, beanClass, beanName);// 扩展advisor列表，这里会默认加入一个ExposeInvocationInterceptor用于暴露动态代理对象，之前文章有解释过extendAdvisors(eligibleAdvisors);if (!eligibleAdvisors.isEmpty()) { // 根据@Order或者接口Ordered排序eligibleAdvisors = sortAdvisors(eligibleAdvisors);}return eligibleAdvisors;}protected List<Advisor> findAdvisorsThatCanApply(List<Advisor> candidateAdvisors, Class<?> beanClass, String beanName) {ProxyCreationContext.setCurrentProxiedBeanName(beanName);try { // 真正的查找方法return AopUtils.findAdvisorsThatCanApply(candidateAdvisors, beanClass);}finally {ProxyCreationContext.setCurrentProxiedBeanName(null);}}
+protected Object[] getAdvicesAndAdvisorsForBean(Class<?> beanClass, String beanName, TargetSource targetSource) {List<Advisor> advisors = findEligibleAdvisors(beanClass, beanName);
+if (advisors.isEmpty()) { 
+// 如果是空，则不代理
+return DO_NOT_PROXY;
+}
+return advisors.toArray();
+}
+protected List<Advisor> findEligibleAdvisors(Class<?> beanClass, String beanName) { // 找到当前BeanFactory中的AdvisorList<Advisor> candidateAdvisors = findCandidateAdvisors();
+// 遍历Advisor，根据Advisor中的PointCut判断，返回所有合适的AdvisorList<Advisor> eligibleAdvisors = findAdvisorsThatCanApply(candidateAdvisors, beanClass, beanName);
+// 扩展advisor列表，这里会默认加入一个ExposeInvocationInterceptor用于暴露动态代理对象，之前文章有解释过extendAdvisors(eligibleAdvisors);
+if (!eligibleAdvisors.isEmpty()) {
+ // 根据@Order或者接口Ordered排序eligibleAdvisors = sortAdvisors(eligibleAdvisors);
+}return eligibleAdvisors;}
+protected List<Advisor> findAdvisorsThatCanApply(List<Advisor> candidateAdvisors, Class<?> beanClass, String beanName) {ProxyCreationContext.setCurrentProxiedBeanName(beanName);
+try { // 真正的查找方法return AopUtils.findAdvisorsThatCanApply(candidateAdvisors, beanClass);}
+finally {ProxyCreationContext.setCurrentProxiedBeanName(null);}
+}
 这里的核心问题在于AopUtils.findAdvisorsThatCanApply方法，这里的返回在两个版本是不一样的，由于这里代码过多就不贴上来了，说明下核心问题代码是这段：
 
 // AopProxyUtils.javapublic static List<Advisor> findAdvisorsThatCanApply(List<Advisor> candidateAdvisors, Class<?> clazz) { // ... 省略 for (Advisor candidate : candidateAdvisors) { if (canApply(candidate, clazz, hasIntroductions)) { eligibleAdvisors.add(candidate); } } // ... 省略}public static boolean canApply(Advisor advisor, Class<?> targetClass, boolean hasIntroductions) {if (advisor instanceof IntroductionAdvisor) {return ((IntroductionAdvisor) advisor).getClassFilter().matches(targetClass);}else if (advisor instanceof PointcutAdvisor) { // 对于@Aspect的切面，是这段代码在生效PointcutAdvisor pca = (PointcutAdvisor) advisor;return canApply(pca.getPointcut(), targetClass, hasIntroductions);}else {// It doesn't have a pointcut so we assume it applies.return true;}}
@@ -173,4 +189,5 @@ public <T> T getMapper(Class<T> type, SqlSession sqlSession) { final MapperProxy
 
 清楚原理之后，我们对上面的实例做下改造，把Mybatis的引用简化。
 
-@Configurationpublic class DemoConfiguraion { @Bean public FactoryBean<DemoMapper> getDemoMapper() { return new FactoryBean<DemoMapper>() { @Override public DemoMapper getObject() throws Exception { InvocationHandler invocationHandler = (proxy, method, args) -> { System.out.println("调用动态代理方法" + method.getName()); return Collections.singletonList(new HashMap<String, Object>()); }; return (DemoMapper) Proxy.newProxyInstance(this.getClass().getClassLoader(), new Class[] {DemoMapper.class}, invocationHandler); } @Override public Class<?> getObjectType() { return DemoMapper.class; } @Override public boolean isSingleton() { return true; } }; }}
+@Configurationpublic class DemoConfiguraion { @Bean public FactoryBean<DemoMapper> getDemoMapper() { return new FactoryBean<DemoMapper>() { @Override public DemoMapper getObject() throws Exception { InvocationHandler invocationHandler = (proxy, method, args) -> { System.out.println("调用动态代理方法" + method.getName()); return Collections.singletonList(new HashMap<String, Object>()); }; return (DemoMapper) Proxy.newProxyInstance(this.getClass().getClassLoader(), new Class[] {DemoMapper.class}, invocationHandler); } @Override public Class<?> getObjectType() { return DemoMapper.class; } @Override public boolean isSingleton() { return true; } }; 
+}}
