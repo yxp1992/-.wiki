@@ -1,42 +1,42 @@
 核心代码
 
-@SpringBootApplicationpublic class Starter {
- public static void main(String[] args) { 
-SpringApplication.run(DynamicApplication.class, args); 
-}
-}
-@Servicepublic class DemoService { 
-@Autowired DemoMapper demoMapper; 
-public List<Map<String, Object>> selectAll() {
- return demoMapper.selectAll(); }
-}
-/*** mapper类*/
-@Mapperpublic interface DemoMapper { 
-@Select("SELECT * FROM demo") @Demo List<Map<String, Object>> selectAll();
-}/*** 切入的注解*/
-@Target({ElementType.METHOD})
-@Retention(RetentionPolicy.RUNTIME)
-@Documentedpublic
- @interface Demo {
- String value() default "";
-}
-/*** aspect切面，用于测试是否成功切入*/
-@Aspect@Order(-10)@Componentpublic class DemoAspect { 
-@Before("@annotation(demo)") public void beforeDemo(JoinPoint point, Demo demo) { 
-System.out.println("before demo"); }
- @AfterDemo("@annotation(demo)") public void afterDemo(JoinPoint point, Demo demo) {
- System.out.println("after demo"); }
-}
+`@SpringBootApplicationpublic class Starter {`
+ `public static void main(String[] args) { `
+`SpringApplication.run(DynamicApplication.class, args); `
+`}`
+`}`
+`@Servicepublic class DemoService { `
+`@Autowired DemoMapper demoMapper; `
+`public List<Map<String, Object>> selectAll() {`
+ `return demoMapper.selectAll(); }`
+`}`
+`/*** mapper类*/`
+`@Mapperpublic interface DemoMapper { `
+`@Select("SELECT * FROM demo") @Demo List<Map<String, Object>> selectAll();`
+`}/*** 切入的注解*/`
+`@Target({ElementType.METHOD})`
+`@Retention(RetentionPolicy.RUNTIME)`
+`@Documentedpublic`
+ `@interface Demo {`
+ `String value() default "";`
+`}`
+`/*** aspect切面，用于测试是否成功切入*/`
+`@Aspect@Order(-10)@Componentpublic class DemoAspect { `
+`@Before("@annotation(demo)") public void beforeDemo(JoinPoint point, Demo demo) { `
+`System.out.println("before demo"); }`
+ `@AfterDemo("@annotation(demo)") public void afterDemo(JoinPoint point, Demo demo) {`
+ `System.out.println("after demo"); }`
+`}`
 
 测试类
 
-@RunWith(SpringRunner.class)
-@SpringBootTest(classes = Starter.class)
-public class BaseTest { 
-@Autowired DemoService demoService; 
-@Test public void testDemo() { 
-demoService.selectAll(); }
-}
+`@RunWith(SpringRunner.class)`
+`@SpringBootTest(classes = Starter.class)`
+`public class BaseTest { `
+`@Autowired DemoService demoService; `
+`@Test public void testDemo() { `
+`demoService.selectAll(); }`
+`}`
 在Spring Boot 1.X中，@Aspect里的两个println都没有正常打印，而在Spring Boot 2.X中，都打印了出来。
 
 调试研究
